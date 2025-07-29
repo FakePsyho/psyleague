@@ -253,8 +253,9 @@ def update_ranking(bots: Dict[str, Bot], games: Union[List[Game], Game], whole_r
             return
         
         for game in games:
-            for player in game.players:
+            for i, player in enumerate(game.players):
                 bots[player].games += 1
+                bots[player].errors += game.errors[i]
 
         bots_names = list(bots.keys())
         bots_ids = {p: i for i, p in enumerate(bots.keys())}
