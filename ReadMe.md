@@ -20,6 +20,7 @@ You can see the latest changes in the [changelog.txt](https://github.com/FakePsy
 
 ## Quick Setup Guide
 - Install `psyleague` (via `pip install psyleague --upgrade`)
+    (Python needs to be added to environment path if it isn't already)
 - Create a play_game script that is invoked every time psyleague wants to run a new game. This is usually either a wrapper on a provided referee or your own game simulator. Please see [this example](#codingame-play_game-script) for explanation about the JSON format.
 - Run `psyleague config` in your contest directory to create a new config file
 - In `psyleague.cfg` you have to modify `cmd_bot_setup` and `cmd_play_game`. `cmd_bot_setup` is executed immediately when you add a new bot. `cmd_play_game` is executed when `psyleague` wants to play a single game. %DIR% -> `dir_bots` (from config), %NAME% -> `BOT_NAME`, %SRC% -> `SOURCE` (or `BOT_NAME` if `SOURCE` was not provided), %P1% & %P2% -> `BOT_NAME` of the player 1 & player 2 bots.
@@ -45,27 +46,31 @@ if __name__ == '__main__':
     os.close(f)
     seed = random.randrange(0, 2**31)
     n_players = len(sys.argv) - 1
-    cmd = 'java -jar referee.jar' + ''.join([f' -p{i} "{sys.argv[i]}"' for i in range(1, n_players+1)]) + f' -d seed={seed} -l "{log_file}"'
+	# compatible with modern games like cell arena
+	# -l specifies the league
+	# -p starts a list of players each in quotes
+	# -s specifies the seed
+	cmd = "java -jar referee.jar -l 4 -p" + ''.join([f' \"{sys.argv[i]}\"' for i in range(1, n_players+1)])  + f" -s {seed} -j \"{log_file}\""
     task = subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with open(log_file, 'r') as f:
         json_log = json.load(f)
     os.remove(log_file)
-    p_scores = [int(json_log['scores'][str(i)]) for i in range(n_players)]
-    rv = {}
-    rv['ranks'] = [sum([int(p_score < p2_score) for p2_score in p_scores]) for p_score in p_scores] # assumes higher score is better
-    rv['errors'] = [int(p_score < 0) for p_score in p_scores] # assumes negative score means error
-    rv['test_data'] = {'seed': seed}
-    rv['player_data'] = [{} for _ in range(n_players)]
-    for player, key in enumerate([str(i) for i in range(n_players)]):
-        for data in json_log['errors'][key]:
-            if not data: continue
-            for line in [line.strip() for line in data.split('\n')]:
-                vs = line.split(' ')
-                if len(vs) < 4: continue
-                if vs[0] == '[TDATA]':  rv['test_data'][vs[1]] = vs[3]
-                if vs[0] == '[PDATA]':  rv['player_data'][player][vs[1]] = vs[3]
-                if vs[0] == '[PDATA+]': rv['player_data'][player][vs[1]] = rv['player_data'][player].get(vs[1], 0.0) + float(vs[3])            
-    print(json.dumps(rv))
+	p_scores = [int(json_log['results'][0]['scores'][str(i)]) for i in range(n_players)]
+	rv = {}
+	rv['ranks'] = [sum([int(p_score < p2_score) for p2_score in p_scores]) for p_score in p_scores] # assumes higher score is better
+	rv['errors'] = [int(p_score < 0) for p_score in p_scores] # assumes negative score means error
+	rv['test_data'] = {'seed': seed}
+	rv['player_data'] = [{} for _ in range(n_players)]
+	for player, key in enumerate([str(i) for i in range(n_players)]):
+		for data in json_log['results'][0]['errors'][key]:
+			if not data: continue
+			for line in [line.strip() for line in data.split('\n')]:
+				vs = line.split(' ')
+				if len(vs) < 4: continue
+				if vs[0] == '[TDATA]':  rv['test_data'][vs[1]] = vs[3]
+				if vs[0] == '[PDATA]':  rv['player_data'][player][vs[1]] = vs[3]
+				if vs[0] == '[PDATA+]': rv['player_data'][player][vs[1]] = rv['player_data'][player].get(vs[1], 0.0) + float(vs[3])            
+	print(json.dumps(rv))
 ```
 
 In order to add metadata to test_data, just print `[TDATA] key = value` to stderr in your bot. Similarly, print `[PDATA] key = value` for adding metadata to player_data. Use `[PDATA+] key = value` if you want to store the sum of all of the values instead only the last one.
